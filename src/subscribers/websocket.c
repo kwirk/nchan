@@ -525,7 +525,7 @@ static void websocket_publish_continue(ws_publish_data_t *d) {
   }
   
   ngx_gettimeofday(&tv);
-  msg->id.time = tv.tv_sec;
+  msg->id.time = (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
   msg->id.tag.fixed[0]=0;
   msg->id.tagcount=1;
   msg->id.tagactive=0;

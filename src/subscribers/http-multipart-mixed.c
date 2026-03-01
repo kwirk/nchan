@@ -98,7 +98,7 @@ static ngx_int_t multipart_respond_message(subscriber_t *sub,  nchan_msg_t *msg)
   if(!cf->msg_in_etag_only) {
     //msgtime
     cur = ngx_cpymem(cur, "\r\nLast-Modified: ", sizeof("\r\nLast-Modified: ") - 1);
-    cur = ngx_http_time(cur, msg->id.time);
+    cur = ngx_http_time(cur, (time_t)(msg->id.time / 1000000));
     *cur++ = CR; *cur++ = LF;
     //msgtag
     cur = ngx_cpymem(cur, "Etag: ", sizeof("Etag: ") - 1);

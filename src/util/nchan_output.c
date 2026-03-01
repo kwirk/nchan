@@ -442,7 +442,10 @@ ngx_str_t *msgtag_to_str(nchan_msg_id_t *id) {
 ngx_str_t *msgid_to_str(nchan_msg_id_t *id) {
   int   l1, l2;
   char *cur;
-  l1 = sprintf(msgtag_str_buf, "%li:", id->time);
+  // Print time as seconds.microseconds (e.g., 1234567890.123456)
+  l1 = sprintf(msgtag_str_buf, "%lld.%06lld:",
+    (long long)(id->time / 1000000),
+    (long long)(id->time % 1000000));
   cur = &msgtag_str_buf[l1];
   l2 = msgtag_to_strptr(id, cur);
   msgtag_str.len = l1 + l2;
@@ -464,7 +467,7 @@ ngx_int_t nchan_set_msgid_http_response_headers(ngx_http_request_t *r, nchan_req
   if(!cf->msg_in_etag_only) {
     //last-modified
     if(msgid->time > 0) {
-      r->headers_out.last_modified_time = msgid->time;
+      r->headers_out.last_modified_time = (time_t)(msgid->time / 1000000);
     }
     else {
       output_etag = 0;

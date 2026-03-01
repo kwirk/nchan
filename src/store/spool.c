@@ -878,7 +878,7 @@ static rbtree_walk_direction_t collect_spool_range_callback(rbtree_seed_t *seed,
       return RBTREE_WALK_LEFT;
     }
     else {
-      time_t      timmin = data->min.time, timmax = data->max.time, timcur = spool->id.time;
+      int64_t     timmin = data->min.time, timmax = data->max.time, timcur = spool->id.time;
       
       int         max_cmp = -1, min_cmp = -1;
       
@@ -1025,14 +1025,14 @@ static void *spool_rbtree_node_id(void *data) {
 
 static uint32_t spool_rbtree_bucketer(void *vid) {
   nchan_msg_id_t   *id = (nchan_msg_id_t *)vid;
-  return (uint32_t )id->time;
+  return (uint32_t )(id->time / 1000000);
 }
 
 static ngx_int_t spool_rbtree_compare(void *v1, void *v2) {
   nchan_msg_id_t   *id1 = (nchan_msg_id_t *)v1;
   nchan_msg_id_t   *id2 = (nchan_msg_id_t *)v2;
-  time_t            t1 = id1->time;
-  time_t            t2 = id2->time;
+  int64_t           t1 = id1->time;
+  int64_t           t2 = id2->time;
   ngx_int_t         tag1;
   ngx_int_t         tag2;
   

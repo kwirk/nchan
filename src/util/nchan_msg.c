@@ -367,10 +367,10 @@ ngx_int_t update_subscriber_last_msg_id(subscriber_t *sub, nchan_msg_t *msg) {
     char *err, *huh;
     if(verify_msg_id(&sub->last_msgid, &msg->prev_id, &msg->id, &err) == NGX_ERROR) {
       struct timeval    tv;
-      time_t            time;
-      int               ttl = msg->expires - msg->id.time;
+      int64_t           time;
+      int64_t           ttl = (int64_t)msg->expires * 1000000 - msg->id.time;
       ngx_gettimeofday(&tv);
-      time = tv.tv_sec;
+      time = (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
       
       if(sub->last_msgid.time + ttl <= time) {
         huh = "The message probably expired.";
@@ -542,30 +542,61 @@ static ngx_str_t *nchan_subscriber_get_etag(ngx_http_request_t * r) {
 }
 
 ngx_int_t nchan_parse_compound_msgid(nchan_msg_id_t *id, ngx_str_t *str, ngx_int_t expected_tag_count) {
-  //parse url-unescaped compound msgid
-  u_char       *split, *last;
-  ngx_int_t     time;
-  uint8_t       len;
-  //"<msg_time>:<msg_tag>"
-  last = str->data + str->len;
-  if((split = ngx_strlchr(str->data, last, ':')) != NULL) {
-    len = 1;
-  }
-  else {
-    len = 0; //placate dumb GCC warning
-  }
-  if(split) {
-    time = ngx_atoi(str->data, split - str->data);
-    split += len;
-    if(time != NGX_ERROR) {
-      id->time = time;
-      return nchan_parse_msg_tag(split, last, id, expected_tag_count);
+    u_char      *p, *split, *last;
+    int64_t      seconds = 0, microseconds = 0;
+    size_t       usec_digits = 0;
+
+    if (str->len == 0) return NGX_DECLINED;
+
+    last = str->data + str->len;
+    split = ngx_strlchr(str->data, last, ':');
+    if (split == NULL) return NGX_DECLINED;
+
+    p = str->data;
+
+    // 1. Parse Seconds
+    if (p == split || *p == '.') return NGX_ERROR; // Ensure at least one digit before . or :
+
+    while (p < split && *p >= '0' && *p <= '9') {
+        if (seconds > (INT64_MAX / 10)) return NGX_ERROR;
+        seconds = seconds * 10 + (*p - '0');
+        p++;
     }
-    else {
-      return NGX_ERROR;
+
+    // 2. Handle Decimal for Microseconds
+    if (p < split && *p == '.') {
+        p++; // skip '.'
+        u_char *decimal_start = p;
+
+        while (p < split && *p >= '0' && *p <= '9') {
+            if (usec_digits < 6) {
+                microseconds = microseconds * 10 + (*p - '0');
+                usec_digits++;
+            }
+            p++;
+        }
+
+        if (p == decimal_start) return NGX_ERROR; // Disallow "." with no digits after it
+
+        // Scale to microseconds (e.g., .5 -> 500,000)
+        while (usec_digits < 6) {
+            microseconds *= 10;
+            usec_digits++;
+        }
     }
-  }
-  return NGX_DECLINED;
+
+    // Ensure we reached the split point cleanly
+    if (p != split) return NGX_ERROR;
+
+    // Final Overflow Check for the combined total
+    if (seconds > INT64_MAX / 1000000) return NGX_ERROR;
+    int64_t total_sec_as_usec = seconds * 1000000;
+
+    if (microseconds > (INT64_MAX - total_sec_as_usec)) return NGX_ERROR;
+
+    id->time = total_sec_as_usec + microseconds;
+
+    return nchan_parse_msg_tag(split + 1, last, id, expected_tag_count);
 }
 
 
@@ -601,7 +632,7 @@ nchan_msg_id_t *nchan_subscriber_get_msg_id(ngx_http_request_t *r) {
   if_none_match = nchan_subscriber_get_etag(r);
   
   if(!cf->msg_in_etag_only && r->headers_in.if_modified_since != NULL) {
-    id.time=ngx_http_parse_time(r->headers_in.if_modified_since->value.data, r->headers_in.if_modified_since->value.len);
+    id.time = (int64_t)ngx_http_parse_time(r->headers_in.if_modified_since->value.data, r->headers_in.if_modified_since->value.len) * 1000000;
     
     if(id.time <= 0) { //anything before 1-1-1970 is reserved and treated as no msgid provided
       set_default_id(cf, &id);

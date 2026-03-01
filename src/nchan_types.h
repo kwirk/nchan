@@ -79,14 +79,14 @@ union nchan_msg_multitag {
 };
 
 typedef struct {
-  time_t                          time; //tag message by time
+  int64_t                         time; //tag message by time, microsecond precision, allows special negative values
   union nchan_msg_multitag        tag;
   int16_t                         tagactive;
   int16_t                         tagcount;
 } nchan_msg_id_t;
 
 typedef struct {
-  time_t                          time;
+  int64_t                         time; //microsecond precision, allows special negative values
   int16_t                         tag;
 } nchan_msg_tiny_id_t;
 

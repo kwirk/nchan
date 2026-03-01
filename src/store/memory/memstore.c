@@ -1930,7 +1930,7 @@ static ngx_int_t chanhead_messages_delete(memstore_channel_head_t *ch) {
 store_message_t *chanhead_find_next_message(memstore_channel_head_t *ch, nchan_msg_id_t *msgid, nchan_msg_status_t *status) {
   store_message_t      *cur, *first;
   
-  time_t           mid_time; //optimization yeah
+  int64_t          mid_time; //optimization yeah
   int16_t          mid_tag; //optimization yeah
   
   //DBG("find next message %V", msgid_to_str(msgid));
@@ -2768,7 +2768,9 @@ static ngx_int_t chanhead_push_message(memstore_channel_head_t *ch, store_messag
   
   //set time and tag
   if(msg->msg->id.time == 0) {
-    msg->msg->id.time = ngx_time();
+    struct timeval tv;
+    ngx_gettimeofday(&tv);
+    msg->msg->id.time = (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
   }
   if(ch->msg_last && ch->msg_last->msg->id.time == msg->msg->id.time) {
     msg->msg->id.tag.fixed[0] = ch->msg_last->msg->id.tag.fixed[0] + 1;
@@ -3139,10 +3141,12 @@ static void fill_message_timedata(nchan_msg_t *msg, time_t timeout) {
     // cached time is okay to use here, because this is the channel owner.
     // even if it's a second behind, so will the previous messages. 
     // monotonicity is still preserved.
-    msg->id.time = ngx_time();
+    struct timeval tv;
+    ngx_gettimeofday(&tv);
+    msg->id.time = (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
   }
   if(msg->expires == 0) {
-    msg->expires = msg->id.time + timeout;
+    msg->expires = (time_t)(msg->id.time / 1000000) + timeout;
   }
 }
 
