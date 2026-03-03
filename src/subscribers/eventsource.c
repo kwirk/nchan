@@ -28,7 +28,6 @@ static nchan_bufchain_pool_t *fsub_bcp(full_subscriber_t *fsub) {
 
 static void es_ensure_headers_sent(full_subscriber_t *fsub) {
   static const ngx_str_t   content_type = ngx_string("text/event-stream; charset=utf-8");
-  static const ngx_str_t   hello = ngx_string(": hi\n\n");
   ngx_http_request_t             *r = fsub->sub.request;
   ngx_http_core_loc_conf_t       *clcf = ngx_http_get_module_loc_conf(r, ngx_http_core_module);
   
@@ -44,10 +43,23 @@ static void es_ensure_headers_sent(full_subscriber_t *fsub) {
     //send headers
     
     nchan_cleverly_output_headers_only_for_later_response(r);
-    
-    //send a ":hi" comment
-    ngx_init_set_membuf(&bc->buf, hello.data, hello.data + hello.len);
-    
+
+    // Calculate ms between 3000 and 8000
+    ngx_uint_t retry_ms = (ngx_random() % 5001) + 3000;
+
+    // Allocate buffer for "retry: 8000\n\n" (approx 15-20 bytes needed)
+    u_char *retry_data = ngx_pnalloc(r->pool, 32);
+    if (retry_data == NULL) {
+        return; // Allocation failed
+    }
+
+    // Format the string: "retry: <num>\n\n"
+    // SSE requires two newlines to treat the block as dispatched if no other data follows
+    u_char *last = ngx_snprintf(retry_data, 32, "retry: %ui\n\n", retry_ms);
+
+    // Set the buffer to point to our newly created string
+    ngx_init_set_membuf(&bc->buf, retry_data, last);
+
     bc->buf.last_buf = 0;
     bc->buf.flush = 1;
     
